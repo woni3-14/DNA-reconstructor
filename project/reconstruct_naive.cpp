@@ -13,246 +13,253 @@ const string BASES = "ACGT";
 
 struct ReadSet {
     vector<string> reads;
-    vector<size_t> true_starts;
+    vector<int> starts; // 각 read를 뽑은 실제 시작 위치
 };
 
-enum MappingStatus { Mapped, Ambiguous, Unmapped };
+enum MS { Mapped, Ambiguous, Unmapped }; // read 맵핑 상태
 
-struct MappingResult {
-    MappingStatus status;
-    size_t start;
-    size_t mismatches;
+struct MR { // read 하나의 맵핑 결과
+    MS status;
+    int pos; // 유일하게 맵핑된 시작 위치
+    int mis; // 허용 범위 내 최소 mismatch 수
 };
 
-struct ConsensusResult {
-    string sequence;
-    vector<size_t> uncovered;
-    vector<size_t> consensus_ties;
+struct CR { // 염기 투표로 만든 복구 서열과 위치별 기록
+    string seq;
+    vector<int> uncovered; // 표가 없는 위치
+    vector<int> ties; // 최다 득표가 동률인 위치
 };
 
-struct ReconstructionResult {
-    ConsensusResult consensus;
-    vector<MappingResult> mappings;
+struct RR { // 전체 복구 결과와 read별 맵핑 결과
+    CR cons;
+    vector<MR> maps;
 };
 
-string generate_sequence(size_t length, unsigned int seed) {
+string generate_sequence(int N, unsigned int seed) {
     mt19937 gen(seed);
-    uniform_int_distribution<int> pick_base(0, 3);
-    string sequence;
-    for (size_t i = 0; i < length; i++) {
-        sequence += BASES[pick_base(gen)];
+    uniform_int_distribution<int> dist(0, 3);
+    string s;
+    for (int i = 0; i < N; i++) {
+        s += BASES[dist(gen)];
     }
-    return sequence;
+    return s;
 }
 
-ReadSet generate_reads(const string& original, size_t L, size_t C, unsigned int seed) {
+ReadSet generate_reads(const string& orig, int L, int C, unsigned int seed) {
+    int N = orig.size();
+    int M = (1LL * N * C + L - 1) / L;
     mt19937 gen(seed);
-    uniform_int_distribution<size_t> pick_start(0, original.size() - L);
-    size_t read_count = (original.size() * C + L - 1) / L;
-    ReadSet result;
+    uniform_int_distribution<int> dist(0, N - L);
+    ReadSet rs;
 
-    for (size_t i = 0; i < read_count; i++) {
-        size_t start = pick_start(gen);
-        result.reads.push_back(original.substr(start, L));
-        result.true_starts.push_back(start);
+    for (int i = 0; i < M; i++) {
+        int p = dist(gen);
+        rs.reads.push_back(orig.substr(p, L));
+        rs.starts.push_back(p);
     }
-    return result;
+    return rs;
 }
 
-string make_reference(const string& original, double mutation_rate, unsigned int seed) {
+string make_reference(const string& orig, double rate, unsigned int seed) {
+    int N = orig.size();
     mt19937 gen(seed);
-    uniform_int_distribution<int> pick_base(0, 2);
-    string reference = original;
-    vector<size_t> positions(original.size());
-    for (size_t i = 0; i < positions.size(); i++) {
-        positions[i] = i;
+    uniform_int_distribution<int> dist(0, 2);
+    string ref = orig;
+    vector<int> pos(N);
+    for (int i = 0; i < N; i++) {
+        pos[i] = i;
     }
-    shuffle(positions.begin(), positions.end(), gen);
+    shuffle(pos.begin(), pos.end(), gen);
 
-    size_t count = static_cast<size_t>(round(original.size() * mutation_rate));
-    for (size_t i = 0; i < count; i++) {
-        size_t pos = positions[i];
-        string choices;
-        for (char base : BASES) {
-            if (base != original[pos]) {
-                choices += base;
+    int cnt = round(N * rate);
+    for (int i = 0; i < cnt; i++) {
+        int p = pos[i];
+        string s;
+        for (char c : BASES) {
+            if (c != orig[p]) {
+                s += c;
             }
         }
-        reference[pos] = choices[pick_base(gen)];
+        ref[p] = s[dist(gen)];
     }
-    return reference;
+    return ref;
 }
 
-size_t count_mismatches(const string& reference, const string& read, size_t start) {
-    size_t mismatches = 0;
-    for (size_t j = 0; j < read.size(); j++) {
-        if (read[j] != reference[start + j]) {
-            mismatches++;
+int count_mismatches(const string& T, const string& P, int pos) {
+    int L = P.size();
+    int mis = 0;
+    for (int i = 0; i < L; i++) {
+        if (P[i] != T[pos + i]) {
+            mis++;
         }
     }
-    return mismatches;
+    return mis;
 }
 
-MappingResult map_read(const string& reference, const string& read, size_t D) {
-    size_t best_mismatches = D + 1;
-    size_t best_start = 0;
-    size_t best_count = 0;
+MR map_read(const string& T, const string& P, int D) {
+    int N = T.size(), L = P.size();
+    int best_mis = D + 1, best_pos = 0;
+    int best_cnt = 0; // 최소 mismatch를 기록한 후보 수
 
-    for (size_t start = 0; start <= reference.size() - read.size(); start++) {
-        size_t mismatches = count_mismatches(reference, read, start);
-        if (mismatches > D) continue;
+    for (int i = 0; i <= N - L; i++) {
+        int mis = count_mismatches(T, P, i);
+        if (mis > D) continue;
 
-        if (mismatches < best_mismatches) {
-            best_mismatches = mismatches;
-            best_start = start;
-            best_count = 1;
-        } else if (mismatches == best_mismatches) {
-            best_count++;
+        if (mis < best_mis) {
+            best_mis = mis;
+            best_pos = i;
+            best_cnt = 1;
+        } else if (mis == best_mis) {
+            best_cnt++;
         }
     }
 
-    if (best_count == 0) return {Unmapped, 0, 0};
-    if (best_count == 1) return {Mapped, best_start, best_mismatches};
-    return {Ambiguous, 0, best_mismatches};
+    if (best_cnt == 0) return {Unmapped, 0, 0};
+    if (best_cnt == 1) return {Mapped, best_pos, best_mis};
+    return {Ambiguous, 0, best_mis};
 }
 
-void add_votes(vector<array<size_t, 4>>& votes, const string& read, size_t start) {
-    for (size_t j = 0; j < read.size(); j++) {
-        size_t base = BASES.find(read[j]);
-        votes[start + j][base]++;
+void add_votes(vector<array<int, 4>>& votes, const string& P, int pos) {
+    int L = P.size();
+    for (int i = 0; i < L; i++) {
+        int b = BASES.find(P[i]);
+        votes[pos + i][b]++;
     }
 }
 
-ConsensusResult build_consensus(const string& reference, const vector<array<size_t, 4>>& votes) {
-    ConsensusResult result;
-    result.sequence = reference;
+CR build_consensus(const string& ref, const vector<array<int, 4>>& votes) {
+    int N = ref.size();
+    CR rs;
+    rs.seq = ref;
 
-    for (size_t i = 0; i < reference.size(); i++) {
-        size_t best_base = 0;
-        size_t most_votes = 0;
-        bool tied = false;
-        for (size_t base = 0; base < BASES.size(); base++) {
-            if (votes[i][base] > most_votes) {
-                most_votes = votes[i][base];
-                best_base = base;
-                tied = false;
-            } else if (votes[i][base] == most_votes) {
-                tied = true;
+    for (int i = 0; i < N; i++) {
+        int best = 0, cnt = 0;
+        bool tie = false;
+        for (int j = 0; j < 4; j++) {
+            if (votes[i][j] > cnt) {
+                cnt = votes[i][j];
+                best = j;
+                tie = false;
+            } else if (votes[i][j] == cnt) {
+                tie = true;
             }
         }
 
-        if (most_votes == 0) {
-            result.uncovered.push_back(i);
-        } else if (tied) {
-            result.consensus_ties.push_back(i);
+        if (cnt == 0) {
+            rs.uncovered.push_back(i);
+        } else if (tie) {
+            rs.ties.push_back(i);
         } else {
-            result.sequence[i] = BASES[best_base];
+            rs.seq[i] = BASES[best];
         }
     }
-    return result;
+    return rs;
 }
 
-ReconstructionResult reconstruct(const string& reference, const vector<string>& reads, size_t D) {
-    vector<array<size_t, 4>> votes(reference.size(), {0, 0, 0, 0});
-    ReconstructionResult result;
+RR reconstruct(const string& ref, const vector<string>& reads, int D) {
+    vector<array<int, 4>> votes(ref.size(), {0, 0, 0, 0});
+    RR rs;
 
-    for (const string& read : reads) {
-        MappingResult mapping = map_read(reference, read, D);
-        result.mappings.push_back(mapping);
-        if (mapping.status == Mapped) {
-            add_votes(votes, read, mapping.start);
+    for (const string& s : reads) {
+        MR v = map_read(ref, s, D);
+        rs.maps.push_back(v);
+        if (v.status == Mapped) {
+            add_votes(votes, s, v.pos);
         }
     }
-    result.consensus = build_consensus(reference, votes);
-    return result;
+    rs.cons = build_consensus(ref, votes);
+    return rs;
 }
 
-void print_positions(const string& label, const vector<size_t>& positions) {
-    cout << label;
-    if (positions.empty()) cout << " -";
-    for (size_t pos : positions) {
-        cout << ' ' << pos;
+void print_positions(const string& s, const vector<int>& pos) {
+    cout << s;
+    if (pos.empty()) cout << " -";
+    for (int p : pos) {
+        cout << ' ' << p;
     }
     cout << '\n';
 }
 
-void print_result(const ReconstructionResult& result) {
-    cout << "sequence " << result.consensus.sequence << '\n';
+void print_result(const RR& rs) {
+    cout << "sequence " << rs.cons.seq << '\n';
     cout << "read status start mismatches\n";
-    for (size_t i = 0; i < result.mappings.size(); i++) {
-        const MappingResult& mapping = result.mappings[i];
+    int M = rs.maps.size();
+    for (int i = 0; i < M; i++) {
+        const MR& v = rs.maps[i];
         cout << i << ' ';
-        if (mapping.status == Mapped) {
-            cout << "mapped " << mapping.start << ' ' << mapping.mismatches << '\n';
-        } else if (mapping.status == Ambiguous) {
-            cout << "ambiguous - " << mapping.mismatches << '\n';
+        if (v.status == Mapped) {
+            cout << "mapped " << v.pos << ' ' << v.mis << '\n';
+        } else if (v.status == Ambiguous) {
+            cout << "ambiguous - " << v.mis << '\n';
         } else {
             cout << "unmapped - -\n";
         }
     }
-    print_positions("uncovered", result.consensus.uncovered);
-    print_positions("consensus_ties", result.consensus.consensus_ties);
+    print_positions("uncovered", rs.cons.uncovered);
+    print_positions("consensus_ties", rs.cons.ties);
 }
 
-void print_metrics(const ReconstructionResult& result, const string& original,
-                   const string& reference, const vector<size_t>& true_starts) {
-    size_t mapped = 0, ambiguous = 0, unmapped = 0, correct_starts = 0;
-    for (size_t i = 0; i < result.mappings.size(); i++) {
-        const MappingResult& mapping = result.mappings[i];
-        if (mapping.status == Mapped) {
+void print_metrics(const RR& rs, const string& orig,
+                   const string& ref, const vector<int>& starts) {
+    int M = rs.maps.size(), N = orig.size();
+    int mapped = 0, amb = 0, unmapped = 0, correct = 0;
+    for (int i = 0; i < M; i++) {
+        const MR& v = rs.maps[i];
+        if (v.status == Mapped) {
             mapped++;
-            if (mapping.start == true_starts[i]) correct_starts++;
-        } else if (mapping.status == Ambiguous) {
-            ambiguous++;
+            if (v.pos == starts[i]) correct++;
+        } else if (v.status == Ambiguous) {
+            amb++;
         } else {
             unmapped++;
         }
     }
 
-    size_t matches = 0, mutations = 0, recovered = 0, false_changes = 0;
-    for (size_t i = 0; i < original.size(); i++) {
-        bool matches_original = result.consensus.sequence[i] == original[i];
-        if (matches_original) matches++;
+    int match = 0, mut = 0, rec = 0, false_chg = 0;
+    for (int i = 0; i < N; i++) {
+        bool same = rs.cons.seq[i] == orig[i];
+        if (same) match++;
 
-        if (reference[i] != original[i]) {
-            mutations++;
-            if (matches_original) recovered++;
-        } else if (!matches_original) {
-            false_changes++;
+        if (ref[i] != orig[i]) {
+            mut++;
+            if (same) rec++;
+        } else if (!same) {
+            false_chg++;
         }
     }
 
-    cout << "mapped " << mapped << " ambiguous " << ambiguous << " unmapped " << unmapped << '\n';
-    cout << "correct_starts " << correct_starts << '/' << mapped << '\n';
-    cout << "sequence_match_pct " << 100.0 * matches / original.size() << '\n';
+    cout << "mapped " << mapped << " ambiguous " << amb << " unmapped " << unmapped << '\n';
+    cout << "correct_starts " << correct << '/' << mapped << '\n';
+    cout << "sequence_match_pct " << 100.0 * match / N << '\n';
     cout << "mutation_recovery_pct ";
-    if (mutations == 0) {
+    if (mut == 0) {
         cout << "N/A\n";
     } else {
-        cout << 100.0 * recovered / mutations << " (" << recovered << '/' << mutations << ")\n";
+        cout << 100.0 * rec / mut << " (" << rec << '/' << mut << ")\n";
     }
-    cout << "false_changes " << false_changes << '\n';
+    cout << "false_changes " << false_chg << '\n';
 }
 
 int main() {
-    const size_t N = 1000, L = 30, C = 6, D = 2;
-    const unsigned int sequence_seed = 17, read_seed = 42, reference_seed = 31;
-    const double mutation_rates[] = {0.0, 0.01, 0.03, 0.05};
+    const int N = 1000, L = 30, C = 6, D = 2;
+    const unsigned int seq_seed = 17, read_seed = 42, ref_seed = 31;
+    const double rates[] = {0.0, 0.01, 0.03, 0.05};
 
-    string original = generate_sequence(N, sequence_seed);
-    ReadSet data = generate_reads(original, L, C, read_seed);
+    string orig = generate_sequence(N, seq_seed);
+    ReadSet data = generate_reads(orig, L, C, read_seed);
+    int M = data.reads.size();
 
-    for (double rate : mutation_rates) {
-        string reference = make_reference(original, rate, reference_seed);
-        auto start = steady_clock::now();
-        ReconstructionResult result = reconstruct(reference, data.reads, D);
-        auto elapsed = duration_cast<microseconds>(steady_clock::now() - start);
+    for (double rate : rates) {
+        string ref = make_reference(orig, rate, ref_seed);
+        auto t0 = steady_clock::now();
+        RR rs = reconstruct(ref, data.reads, D);
+        auto us = duration_cast<microseconds>(steady_clock::now() - t0);
 
         cout << "\nmutation_rate_pct " << rate * 100 << '\n';
-        print_result(result);
-        print_metrics(result, original, reference, data.true_starts);
-        cout << "candidates " << data.reads.size() * (N - L + 1) << '\n';
-        cout << "time_us " << elapsed.count() << '\n';
+        print_result(rs);
+        print_metrics(rs, orig, ref, data.starts);
+        cout << "candidates " << 1LL * M * (N - L + 1) << '\n';
+        cout << "time_us " << us.count() << '\n';
     }
     return 0;
 }
