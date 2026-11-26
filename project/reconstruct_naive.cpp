@@ -2,8 +2,10 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <fstream>
 #include <iostream>
 #include <random>
+#include <sstream>
 #include <string>
 #include <vector>
 using namespace std;
@@ -171,35 +173,33 @@ RR reconstruct(const string& ref, const vector<string>& reads, int D) {
     return rs;
 }
 
-void print_positions(const string& s, const vector<int>& pos) {
-    cout << s;
-    if (pos.empty()) cout << " -";
+void print_positions(ostream& out, const string& s, const vector<int>& pos) {
+    out << s;
+    if (pos.empty()) out << " -";
     for (int p : pos) {
-        cout << ' ' << p;
+        out << ' ' << p;
     }
-    cout << '\n';
+    out << '\n';
 }
 
-void print_result(const RR& rs) {
-    cout << "sequence " << rs.cons.seq << '\n';
-    cout << "read status start mismatches\n";
+void save_mapping(ofstream& fout, const RR& rs) {
+    fout << "sequence " << rs.cons.seq << '\n';
+    fout << "read status start mismatches\n";
     int M = rs.maps.size();
     for (int i = 0; i < M; i++) {
         const MR& v = rs.maps[i];
-        cout << i << ' ';
+        fout << i << ' ';
         if (v.status == Mapped) {
-            cout << "mapped " << v.pos << ' ' << v.mis << '\n';
+            fout << "mapped " << v.pos << ' ' << v.mis << '\n';
         } else if (v.status == Ambiguous) {
-            cout << "ambiguous - " << v.mis << '\n';
+            fout << "ambiguous - " << v.mis << '\n';
         } else {
-            cout << "unmapped - -\n";
+            fout << "unmapped - -\n";
         }
     }
-    print_positions("uncovered", rs.cons.uncovered);
-    print_positions("consensus_ties", rs.cons.ties);
 }
 
-void print_metrics(const RR& rs, const string& orig,
+void print_metrics(ostream& out, const RR& rs, const string& orig,
                    const string& ref, const vector<int>& starts) {
     int M = rs.maps.size(), N = orig.size();
     int mapped = 0, amb = 0, unmapped = 0, correct = 0;
@@ -228,16 +228,16 @@ void print_metrics(const RR& rs, const string& orig,
         }
     }
 
-    cout << "mapped " << mapped << " ambiguous " << amb << " unmapped " << unmapped << '\n';
-    cout << "correct_starts " << correct << '/' << mapped << '\n';
-    cout << "sequence_match_pct " << 100.0 * match / N << '\n';
-    cout << "mutation_recovery_pct ";
+    out << "mapped " << mapped << " ambiguous " << amb << " unmapped " << unmapped << '\n';
+    out << "correct_starts " << correct << '/' << mapped << '\n';
+    out << "sequence_match_pct " << 100.0 * match / N << '\n';
+    out << "mutation_recovery_pct ";
     if (mut == 0) {
-        cout << "N/A\n";
+        out << "N/A\n";
     } else {
-        cout << 100.0 * rec / mut << " (" << rec << '/' << mut << ")\n";
+        out << 100.0 * rec / mut << " (" << rec << '/' << mut << ")\n";
     }
-    cout << "false_changes " << false_chg << '\n';
+    out << "false_changes " << false_chg << '\n';
 }
 
 int main() {
@@ -249,17 +249,40 @@ int main() {
     ReadSet data = generate_reads(orig, L, C, read_seed);
     int M = data.reads.size();
 
+    ofstream summary("summary_result.txt");
+    if (!summary) {
+        cerr << "summary_result.txt 파일을 열 수 없습니다.\n";
+        return 1;
+    }
+
+    int i = 1;
     for (double rate : rates) {
+        string name = "mapping_result_" + to_string(i) + ".txt";
+        ofstream fout(name);
+        if (!fout) {
+            cerr << name << " 파일을 열 수 없습니다.\n";
+            return 1;
+        }
+        i++;
+
         string ref = make_reference(orig, rate, ref_seed);
         auto t0 = steady_clock::now();
         RR rs = reconstruct(ref, data.reads, D);
         auto us = duration_cast<microseconds>(steady_clock::now() - t0);
 
-        cout << "\nmutation_rate_pct " << rate * 100 << '\n';
-        print_result(rs);
-        print_metrics(rs, orig, ref, data.starts);
-        cout << "candidates " << 1LL * M * (N - L + 1) << '\n';
-        cout << "time_us " << us.count() << '\n';
+        fout << "mutation_rate_pct " << rate * 100 << '\n';
+        save_mapping(fout, rs);
+
+        ostringstream out;
+        print_positions(out, "uncovered", rs.cons.uncovered);
+        print_positions(out, "consensus_ties", rs.cons.ties);
+        print_metrics(out, rs, orig, ref, data.starts);
+        out << "candidates " << 1LL * M * (N - L + 1) << '\n';
+        out << "time_us " << us.count() << "\n\n";
+
+        string s = out.str();
+        cout << s;
+        summary << s;
     }
     return 0;
 }
