@@ -156,7 +156,7 @@ CR build_consensus(const string& ref, const vector<array<int, 4>>& votes) {
         }
     }
     return rs;
-}
+} // 비트로
 
 RR reconstruct(const string& ref, const vector<string>& reads, int D) {
     vector<array<int, 4>> votes(ref.size(), {0, 0, 0, 0});
@@ -241,9 +241,9 @@ void print_metrics(ostream& out, const RR& rs, const string& orig,
 }
 
 int main() {
-    const int N = 1000, L = 30, C = 6, D = 2;
+    const int N = 10000, L = 30, C = 6, D = 3;
     const unsigned int seq_seed = 17, read_seed = 42, ref_seed = 31;
-    const double rates[] = {0.0, 0.01, 0.03, 0.05};
+    const double rates[] = {0.0, 0.05, 0.1, 0.15};
 
     string orig = generate_sequence(N, seq_seed);
     ReadSet data = generate_reads(orig, L, C, read_seed);
