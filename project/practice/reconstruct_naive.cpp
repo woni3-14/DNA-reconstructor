@@ -45,7 +45,7 @@ string generate_sequence(int N, unsigned int seed) {
         s += BASES[dist(gen)];
     }
     return s;
-}
+} // 비트로 저장?
 
 ReadSet generate_reads(const string& orig, int L, int C, unsigned int seed) {
     int N = orig.size();
@@ -60,7 +60,7 @@ ReadSet generate_reads(const string& orig, int L, int C, unsigned int seed) {
         rs.starts.push_back(p);
     }
     return rs;
-}
+} // 비트로 저장?
 
 string make_reference(const string& orig, double rate, unsigned int seed) {
     int N = orig.size();
@@ -85,7 +85,7 @@ string make_reference(const string& orig, double rate, unsigned int seed) {
         ref[p] = s[dist(gen)];
     }
     return ref;
-}
+} // 비트로 저장?
 
 int count_mismatches(const string& T, const string& P, int pos) {
     int L = P.size();
@@ -156,7 +156,7 @@ CR build_consensus(const string& ref, const vector<array<int, 4>>& votes) {
         }
     }
     return rs;
-} // 비트로
+}
 
 RR reconstruct(const string& ref, const vector<string>& reads, int D) {
     vector<array<int, 4>> votes(ref.size(), {0, 0, 0, 0});
@@ -251,7 +251,7 @@ int main() {
 
     ofstream summary("summary_result.txt");
     if (!summary) {
-        cerr << "summary_result.txt 파일을 열 수 없습니다.\n";
+        cerr << "summary_result.txt 파일을 열 수 없음.\n";
         return 1;
     }
 
@@ -260,7 +260,7 @@ int main() {
         string name = "mapping_result_" + to_string(i) + ".txt";
         ofstream fout(name);
         if (!fout) {
-            cerr << name << " 파일을 열 수 없습니다.\n";
+            cerr << name << " 파일을 열 수 없음.\n";
             return 1;
         }
         i++;

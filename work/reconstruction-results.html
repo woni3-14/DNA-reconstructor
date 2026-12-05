@@ -1,0 +1,33 @@
+<section id="reconstruction-results" data-viz-composition>
+  <div data-viz-container></div>
+  <script type="application/json" data-viz-chart>
+    {
+      "id": "reconstruction-results",
+      "title": "치환율에 따른 맵핑과 복구",
+      "description": "read 2,000개, 서열 10,000자리, 허용 mismatch 3개",
+      "summary": "치환율 0%, 5%, 10%, 15%에서 맵핑된 read 비율과 관측된 위치 비율이 감소한다. 치환 위치 복구율은 5% 조건의 93.8%에서 15% 조건의 35.2667%로 감소한다. 0%에는 치환 위치가 없다.",
+      "spec": {
+        "type": "line",
+        "x": "치환율",
+        "y": ["맵핑된 read 비율", "표가 있는 위치 비율", "치환 위치 복구율"],
+        "xLabel": "Reference 치환율 (%)",
+        "yLabel": "비율 (%)",
+        "yDomain": [0, 100],
+        "showLegend": true
+      },
+      "columns": ["치환율", "맵핑된 read 비율", "표가 있는 위치 비율", "치환 위치 복구율"],
+      "rows": [
+        [0, 100, 99.84, null],
+        [5, 93.5, 98.42, 93.8],
+        [10, 64.5, 86.26, 69.7],
+        [15, 30.15, 56.56, 35.2667]
+      ]
+    }
+  </script>
+</section>
+<script type="module">
+  import { mountChart } from "https://persistent.oaistatic.com/plugins/visualize/charts/1.2.3/element.js";
+  const root = document.getElementById("reconstruction-results");
+  const config = JSON.parse(root.querySelector("[data-viz-chart]").textContent);
+  mountChart(root.querySelector("[data-viz-container]"), config);
+</script>

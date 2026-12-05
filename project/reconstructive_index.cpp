@@ -287,7 +287,7 @@ void print_metrics(ostream& out, const RR& rs, const string& orig,
 }
 
 int main() {
-    const int N = 10000, L = 30, C = 6, D = 3;
+    const int N = 10000, L = 30, C = 6, D = 5;
     const unsigned int seq_seed = 17, read_seed = 42, ref_seed = 31;
     const double rates[] = {0.0, 0.05, 0.1, 0.15};
 
@@ -297,7 +297,7 @@ int main() {
 
     ofstream summary("index_summary_result.txt");
     if (!summary) {
-        cerr << "index_summary_result.txt 파일을 열 수 없습니다.\n";
+        cerr << "index_summary_result.txt 파일을 열 수 없음.\n";
         return 1;
     }
 
@@ -306,7 +306,7 @@ int main() {
         string name = "index_mapping_result_" + to_string(i) + ".txt";
         ofstream fout(name);
         if (!fout) {
-            cerr << name << " 파일을 열 수 없습니다.\n";
+            cerr << name << " 파일을 열 수 없음.\n";
             return 1;
         }
         i++;
