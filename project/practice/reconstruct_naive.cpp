@@ -241,7 +241,13 @@ void print_metrics(ostream& out, const RR& rs, const string& orig,
 }
 
 int main() {
-    const int N = 10000, L = 30, C = 6, D = 3;
+    int N, L, C, D;
+    cerr << "N L C D 순서로 입력하세요.\n";
+    if (!(cin >> N >> L >> C >> D) || L < 1 || L > N || C < 1 || D < 0 || D > L) {
+        cerr << "입력 범위는 1 <= L <= N, C >= 1, 0 <= D <= L입니다.\n";
+        return 1;
+    }
+
     const unsigned int seq_seed = 17, read_seed = 42, ref_seed = 31;
     const double rates[] = {0.0, 0.05, 0.1, 0.15};
 
@@ -254,6 +260,7 @@ int main() {
         cerr << "summary_result.txt 파일을 열 수 없음.\n";
         return 1;
     }
+    summary << "N=" << N << " L=" << L << " C=" << C << " D=" << D << "\n\n";
 
     int i = 1;
     for (double rate : rates) {
@@ -282,6 +289,7 @@ int main() {
 
         string s = out.str();
         cout << s;
+        summary << "mutation_rate " << rate * 100 << "%\n";
         summary << s;
     }
     return 0;
