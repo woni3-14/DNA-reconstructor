@@ -249,7 +249,7 @@ int main() {
     }
 
     const unsigned int seq_seed = 17, read_seed = 42, ref_seed = 31;
-    const double rates[] = {0.0, 0.05, 0.1, 0.15};
+    const double rates[] = {0.0, 0.01, 0.1, 0.2, 0.3};
 
     string orig = generate_sequence(N, seq_seed);
     ReadSet data = generate_reads(orig, L, C, read_seed);

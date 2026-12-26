@@ -120,6 +120,7 @@ vector<int> find_candidates(const string& P, int N, int D, int k, const Index& i
 
         for (int p : it->second) {
             int s = p - off; // seed 위치에서 read 시작 위치로 변환
+            // read 안에서 인덱스 3에 있는 조각이 참조 서열의 인덱스 10에서 맞았다면, read 전체는 10 - 3 = 7에서 시작
             if (0 <= s && s <= N - L) {
                 pos.push_back(s);
             }
@@ -150,25 +151,25 @@ MR map_read(const string& T, const string& P, int D, const vector<int>& pos) {
         int mis = count_mismatches(T, P, p);
         if (mis > D) continue;
 
-        if (mis < best_mis) {
+        if (mis < best_mis) { // 새 최솟값 발견
             best_mis = mis;
             best_pos = p;
             best_cnt = 1;
         } else if (mis == best_mis) {
-            best_cnt++;
+            best_cnt++; // 동률이면 최솟값을 기록한 후보 수++
         }
     }
 
-    if (best_cnt == 0) return {Unmapped, 0, 0};
+    if (best_cnt == 0) return {Unmapped, 0, 0}; // 제대로 된 후보가 하나도 없음
     if (best_cnt == 1) return {Mapped, best_pos, best_mis};
-    return {Ambiguous, 0, best_mis};
+    return {Ambiguous, 0, best_mis}; // 최소 불일치 수 후보가 두 개 이상..
 }
 
 void add_votes(vector<array<int, 4>>& votes, const string& P, int pos) {
     int L = P.size();
     for (int i = 0; i < L; i++) {
-        int b = BASES.find(P[i]);
-        votes[pos + i][b]++;
+        int b = BASES.find(P[i]); // A->0, C->1, G->2, T->3
+        votes[pos + i][b]++; // 참조 서열의 pos + i 위치에서, 해당 염기 b의 표++
     }
 }
 
@@ -295,7 +296,7 @@ int main() {
     }
 
     const unsigned int seq_seed = 17, read_seed = 42, ref_seed = 31;
-    const double rates[] = {0.0, 0.05, 0.1, 0.15};
+    const double rates[] = {0.0, 0.01, 0.1, 0.2, 0.3};
 
     string orig = generate_sequence(N, seq_seed);
     ReadSet data = generate_reads(orig, L, C, read_seed);
